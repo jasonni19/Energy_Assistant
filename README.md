@@ -13,6 +13,25 @@ Production-minded MVP SaaS for small businesses to monitor electricity costs, sp
 - React Hook Form + Zod
 - Vitest for core domain tests
 
+  In more detail:
+  Next.js = app framework
+
+  TypeScript = safer JavaScript
+
+  Tailwind + shadcn = UI styling and components
+
+  PostgreSQL = database
+
+  Prisma = database access layer
+
+  Auth.js = login system
+
+  React Hook Form + Zod = forms + validation
+
+  Recharts = charts
+
+  Vitest = automated tests
+
 ## Phase 1 scope
 
 - Public marketing pages
