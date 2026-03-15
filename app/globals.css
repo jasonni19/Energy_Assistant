@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 36 33% 97%;
+  --foreground: 210 35% 14%;
+  --card: 0 0% 100%;
+  --card-foreground: 210 35% 14%;
+  --primary: 172 72% 28%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 39 52% 89%;
+  --secondary-foreground: 210 35% 14%;
+  --muted: 35 20% 92%;
+  --muted-foreground: 210 14% 38%;
+  --accent: 32 91% 53%;
+  --accent-foreground: 210 35% 14%;
+  --destructive: 0 72% 52%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 34 22% 84%;
+  --input: 34 22% 84%;
+  --ring: 172 72% 28%;
+  --radius: 1rem;
+}
+
+* {
+  @apply border-border;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-background text-foreground antialiased;
+  background-image:
+    radial-gradient(circle at top left, rgba(24, 167, 145, 0.12), transparent 34%),
+    radial-gradient(circle at top right, rgba(246, 173, 85, 0.14), transparent 28%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.96));
+}
+
+a {
+  @apply transition-colors;
+}
+
+.app-grid {
+  background-image:
+    linear-gradient(rgba(17, 24, 39, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(17, 24, 39, 0.03) 1px, transparent 1px);
+  background-size: 24px 24px;
+}

@@ -1,0 +1,398 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  ANALYST
+  VIEWER
+}
+
+enum LocationStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum BillStatus {
+  DRAFT
+  REVIEW_REQUIRED
+  CONFIRMED
+}
+
+enum BillSource {
+  MANUAL
+  FILE_UPLOAD
+  OCR_IMPORT
+}
+
+enum BillLineItemCategory {
+  ENERGY
+  DEMAND
+  FIXED
+  TAX
+  FEE
+  CREDIT
+  OTHER
+}
+
+enum IntervalUnit {
+  KW
+  KWH_INTERVAL
+}
+
+enum IntervalUploadStatus {
+  PENDING
+  REVIEW_REQUIRED
+  PROCESSED
+  FAILED
+}
+
+enum AnalysisKind {
+  BILL_ANOMALY
+  PEAK_DEMAND
+  IMPORT_VALIDATION
+}
+
+enum AnalysisSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertType {
+  BILL_SPIKE
+  NEARING_PEAK
+  PEAK_EXCEEDED
+  IMPORT_ERROR
+}
+
+enum NotificationType {
+  EMAIL
+  SMS
+}
+
+enum NotificationStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum AlertEventStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum SubscriptionTier {
+  FREE
+  STARTER
+  GROWTH
+  CUSTOM
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  name          String
+  passwordHash  String
+  phone         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  memberships   Membership[]
+  channels      NotificationChannel[]
+  alertEvents   AlertEvent[]  @relation("AlertEventUser")
+  auditLogs     AuditLog[]    @relation("AuditActor")
+}
+
+model Organization {
+  id               String             @id @default(cuid())
+  name             String
+  slug             String             @unique
+  billingEmail     String
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  memberships      Membership[]
+  locations        Location[]
+  utilityAccounts  UtilityAccount[]
+  bills            Bill[]
+  intervalUploads  IntervalUpload[]
+  analysisResults  AnalysisResult[]
+  notificationChannels NotificationChannel[]
+  alertRules       AlertRule[]
+  alertEvents      AlertEvent[]
+  subscriptionPlan SubscriptionPlan?
+  auditLogs        AuditLog[]
+}
+
+model Membership {
+  id             String          @id @default(cuid())
+  userId         String
+  organizationId String
+  role           MembershipRole  @default(OWNER)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+}
+
+model Location {
+  id                   String            @id @default(cuid())
+  organizationId       String
+  name                 String
+  slug                 String
+  status               LocationStatus    @default(ACTIVE)
+  addressLine1         String?
+  addressLine2         String?
+  city                 String?
+  state                String?
+  postalCode           String?
+  timezone             String            @default("America/Los_Angeles")
+  notes                String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  organization         Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  utilityAccounts      UtilityAccount[]
+  bills                Bill[]
+  intervalUploads      IntervalUpload[]
+  intervalReadings     IntervalReading[]
+  alertRules           AlertRule[]
+  alertEvents          AlertEvent[]
+  analysisResults      AnalysisResult[]
+  auditLogs            AuditLog[]
+
+  @@unique([organizationId, slug])
+}
+
+model UtilityAccount {
+  id                   String       @id @default(cuid())
+  organizationId       String
+  locationId           String
+  utilityName          String
+  accountNumber        String
+  serviceTariff        String?
+  meterNumber          String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location             Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  bills                Bill[]
+
+  @@unique([organizationId, accountNumber])
+}
+
+model Bill {
+  id                   String           @id @default(cuid())
+  organizationId       String
+  locationId           String
+  utilityAccountId     String?
+  status               BillStatus       @default(REVIEW_REQUIRED)
+  source               BillSource       @default(MANUAL)
+  billingPeriodStart   DateTime
+  billingPeriodEnd     DateTime
+  issueDate            DateTime?
+  dueDate              DateTime?
+  totalAmount          Decimal          @db.Decimal(10, 2)
+  totalKwh             Decimal?         @db.Decimal(12, 2)
+  billedDemandKw       Decimal?         @db.Decimal(10, 2)
+  energyCharge         Decimal?         @db.Decimal(10, 2)
+  demandCharge         Decimal?         @db.Decimal(10, 2)
+  fixedCharges         Decimal?         @db.Decimal(10, 2)
+  taxesFees            Decimal?         @db.Decimal(10, 2)
+  utilityName          String?
+  accountNumber        String?
+  parserKey            String?
+  parserConfidence     Decimal?         @db.Decimal(4, 2)
+  extractionNotes      String?
+  sourceFileName       String?
+  sourceFilePath       String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  organization         Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location             Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  utilityAccount       UtilityAccount?  @relation(fields: [utilityAccountId], references: [id], onDelete: SetNull)
+  lineItems            BillLineItem[]
+  analyses             AnalysisResult[]
+  alertEvents          AlertEvent[]
+
+  @@index([locationId, billingPeriodEnd])
+}
+
+model BillLineItem {
+  id              String                @id @default(cuid())
+  billId          String
+  category        BillLineItemCategory  @default(OTHER)
+  label           String
+  amount          Decimal               @db.Decimal(10, 2)
+  quantity        Decimal?              @db.Decimal(12, 4)
+  unit            String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  bill            Bill                  @relation(fields: [billId], references: [id], onDelete: Cascade)
+}
+
+model IntervalUpload {
+  id                   String               @id @default(cuid())
+  organizationId       String
+  locationId           String
+  status               IntervalUploadStatus @default(REVIEW_REQUIRED)
+  fileName             String
+  fileHash             String
+  sourceFilePath       String?
+  intervalMinutes      Int                  @default(15)
+  unit                 IntervalUnit
+  rowCount             Int                  @default(0)
+  importedAt           DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  location             Location             @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  organization         Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  readings             IntervalReading[]
+  analyses             AnalysisResult[]
+  alertEvents          AlertEvent[]
+
+  @@unique([locationId, fileHash])
+}
+
+model IntervalReading {
+  id                   String       @id @default(cuid())
+  uploadId             String
+  locationId           String
+  timestamp            DateTime
+  usageKwh             Decimal?     @db.Decimal(12, 4)
+  demandKw             Decimal?     @db.Decimal(12, 4)
+  createdAt            DateTime     @default(now())
+  upload               IntervalUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  location             Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, timestamp])
+}
+
+model AnalysisResult {
+  id                   String            @id @default(cuid())
+  organizationId       String
+  locationId           String
+  billId               String?
+  intervalUploadId     String?
+  kind                 AnalysisKind
+  severity             AnalysisSeverity
+  title                String
+  summary              String
+  details              Json
+  createdAt            DateTime          @default(now())
+  organization         Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location             Location          @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  bill                 Bill?             @relation(fields: [billId], references: [id], onDelete: Cascade)
+  intervalUpload       IntervalUpload?   @relation(fields: [intervalUploadId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, kind, createdAt])
+}
+
+model AlertRule {
+  id                   String            @id @default(cuid())
+  organizationId       String
+  locationId           String?
+  type                 AlertType
+  enabled              Boolean           @default(true)
+  emailEnabled         Boolean           @default(true)
+  smsEnabled           Boolean           @default(false)
+  thresholdPercent     Decimal?          @db.Decimal(5, 2)
+  cooldownHours        Int               @default(24)
+  metadata             Json?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  organization         Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location             Location?         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  alertEvents          AlertEvent[]
+
+  @@index([organizationId, type])
+}
+
+model AlertEvent {
+  id                   String             @id @default(cuid())
+  organizationId       String
+  locationId           String?
+  billId               String?
+  intervalUploadId     String?
+  alertRuleId          String?
+  userId               String?
+  type                 AlertType
+  notificationType     NotificationType
+  status               AlertEventStatus   @default(PENDING)
+  dedupeKey            String
+  title                String
+  message              String
+  metadata             Json?
+  createdAt            DateTime           @default(now())
+  sentAt               DateTime?
+  organization         Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location             Location?          @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  bill                 Bill?              @relation(fields: [billId], references: [id], onDelete: SetNull)
+  intervalUpload       IntervalUpload?    @relation(fields: [intervalUploadId], references: [id], onDelete: SetNull)
+  alertRule            AlertRule?         @relation(fields: [alertRuleId], references: [id], onDelete: SetNull)
+  user                 User?              @relation("AlertEventUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([notificationType, dedupeKey])
+  @@index([organizationId, type, createdAt])
+}
+
+model NotificationChannel {
+  id                   String              @id @default(cuid())
+  organizationId       String
+  userId               String?
+  type                 NotificationType
+  destination          String
+  status               NotificationStatus  @default(ACTIVE)
+  verifiedAt           DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  organization         Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                 User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, type])
+}
+
+model SubscriptionPlan {
+  id                   String              @id @default(cuid())
+  organizationId       String              @unique
+  tier                 SubscriptionTier    @default(FREE)
+  status               SubscriptionStatus  @default(TRIALING)
+  providerCustomerId   String?
+  providerSubscriptionId String?
+  currentPeriodEnd     DateTime?
+  seats                Int                 @default(1)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  organization         Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id                   String       @id @default(cuid())
+  organizationId       String
+  locationId           String?
+  userId               String?
+  entityType           String
+  entityId             String
+  action               String
+  metadata             Json?
+  createdAt            DateTime     @default(now())
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location             Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  user                 User?        @relation("AuditActor", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+}
